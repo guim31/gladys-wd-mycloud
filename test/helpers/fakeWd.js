@@ -50,9 +50,11 @@ export class FakeWd {
     this.failure = null;
     /** What a request without a valid session gets: 401, 'html' or 302. */
     this.expiredAs = 'html';
-    /** A refused password: 401, or 200 without a session (some firmwares). */
+    /** A refused password: 401, 200 without a session, or 200 with an anonymous cookie. */
     this.refusedAs = 401;
+    /** Commands answering HTTP 500, and commands answering a 200 HTML page. */
     this.missingCommands = new Set();
+    this.htmlCommands = new Set();
   }
 
   // --- Changes, as the NAS would show them ---------------------------------------
@@ -117,6 +119,14 @@ export class FakeWd {
   }
 
   refuse() {
+    if (this.refusedAs === 'anonymous') {
+      // PHP hands a session cookie to any visitor; it is just not logged in.
+      return {
+        status: 200,
+        headers: { 'set-cookie': ['PHPSESSID=anonymous; path=/'] },
+        body: '{}',
+      };
+    }
     return this.refusedAs === 401
       ? { status: 401, headers: {}, body: '{"error":"unauthorized"}' }
       : { status: 200, headers: {}, body: '{}' };
@@ -192,6 +202,9 @@ export class FakeWd {
     const command = method === 'POST' ? new URLSearchParams(body).get('cmd') : null;
     if (this.missingCommands.has(command)) {
       return { status: 500, headers: {}, body: '' };
+    }
+    if (this.htmlCommands.has(command)) {
+      return { status: 200, headers: { 'content-type': 'text/html' }, body: LOGIN_PAGE };
     }
     if (path === '/cgi-bin/system_mgr.cgi') {
       const answer = {

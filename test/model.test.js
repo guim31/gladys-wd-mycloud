@@ -137,3 +137,23 @@ test('item keys are safe in an external id', () => {
   assert.equal(itemKey('1'), '1');
   assert.match(itemKey('Bay 1:a'), /^h[0-9a-f]{12}$/);
 });
+
+test('CDATA sections are read as text', () => {
+  const device =
+    '<config><serial_number><![CDATA[WX1]]></serial_number><name><![CDATA[My <NAS>]]></name></config>';
+  const s = parseSnapshot({ ...FIXTURES, device });
+  assert.equal(s.serial, 'WX1');
+  assert.equal(s.name, 'My <NAS>');
+});
+
+test('an empty bay listed without model nor size is left out', () => {
+  const empty = '<disk id="3"><connected>0</connected><model></model><size>0</size></disk>';
+  const s = parseSnapshot({
+    ...FIXTURES,
+    sysinfo: FIXTURES.sysinfo.replace('</disks>', `${empty}</disks>`),
+  });
+  assert.deepEqual(
+    s.disks.map((d) => d.bay),
+    ['1', '2'],
+  );
+});

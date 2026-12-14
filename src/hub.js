@@ -26,7 +26,7 @@ import { createHash } from 'node:crypto';
 import { DEVICE_TRANSPORTS, createLogger } from '@gladysassistant/integration-sdk';
 import { Watcher } from './alerts.js';
 import { hostOf, isComplete } from './config.js';
-import { buildDevice, deviceIds, deviceStates } from './devices.js';
+import { blueprint, buildDevice, deviceIds, deviceStates } from './devices.js';
 import { ERROR_KINDS, WdClient } from './wd/client.js';
 import { parseSnapshot } from './wd/model.js';
 import {
@@ -67,6 +67,9 @@ export const HUB_TIMINGS = {
 // The errors that wait for the user instead of being retried on the timer.
 const BLOCKING = new Set([ERROR_KINDS.AUTH]);
 
+// The stand-in NAS id built from the address (see nasId).
+const HASH_ID = /^h[0-9a-f]{12}$/;
+
 const signature = (config) => JSON.stringify([config.url, config.username, config.password]);
 
 export class NasHub {
@@ -105,6 +108,8 @@ export class NasHub {
   resetRead() {
     /** @type {object|null} the last snapshot read (src/wd/model.js) */
     this.snapshot = null;
+    /** The NAS feature keys seen since this client started (src/devices.js blueprint). */
+    this.keep = new Set();
     this.readAt = 0;
     this.error = null;
     this.failures = 0;
@@ -184,15 +189,26 @@ export class NasHub {
 
   /** The platform id of the NAS: its serial number, else something stable enough. */
   get nasId() {
+    const saved = this.watcher.saved.nas;
+    // A NAS added to Gladys under the stand-in id (its serial unreadable then)
+    // keeps it: switching would orphan the device and its history.
+    if (saved && HASH_ID.test(saved) && this.isAdded(saved)) {
+      return saved;
+    }
     if (this.snapshot?.serial) {
       return this.snapshot.serial;
     }
-    if (this.watcher.saved.nas) {
-      return this.watcher.saved.nas;
+    if (saved) {
+      return saved;
     }
     return this.config?.url
       ? `h${createHash('sha1').update(this.config.url).digest('hex').slice(0, 12)}`
       : null;
+  }
+
+  isAdded(nasId) {
+    const id = deviceIds(this.gladys, nasId).device;
+    return (this.gladys.devices ?? []).some((device) => device.external_id === id);
   }
 
   /** The NAS name: the one set in My Cloud OS, or its address. */
@@ -226,6 +242,7 @@ export class NasHub {
         model: this.snapshot.description,
         snapshot: this.snapshot,
         language: this.config.language,
+        keep: this.keep,
       }),
     ];
   }
@@ -289,10 +306,16 @@ export class NasHub {
       return Promise.resolve(false);
     }
     const client = this.client;
-    this.polling ??= this.read(client, manual).finally(() => {
-      this.polling = null;
-    });
-    return this.polling;
+    // Shared by the calls on the same client; a new configuration reads anew.
+    if (this.polling?.client !== client) {
+      const promise = this.read(client, manual).finally(() => {
+        if (this.polling?.promise === promise) {
+          this.polling = null;
+        }
+      });
+      this.polling = { client, promise };
+    }
+    return this.polling.promise;
   }
 
   async read(client, manual) {
@@ -323,6 +346,9 @@ export class NasHub {
       );
     }
     this.snapshot = snapshot;
+    for (const feature of blueprint(snapshot, this.config.language, this.keep)) {
+      this.keep.add(feature.key);
+    }
     this.error = null;
     this.failures = 0;
     this.down = false;
@@ -382,6 +408,9 @@ export class NasHub {
     // session is reported by the connection status.
     if (err.kind !== ERROR_KINDS.UNREACHABLE) {
       this.failures = 0;
+      if (err.kind !== ERROR_KINDS.BUSY) {
+        await this.publishStates(); // online 0, sent once (only changes go out)
+      }
       return wasError !== err.kind;
     }
     this.failures += 1;
@@ -456,21 +485,24 @@ export class NasHub {
     if (!device) {
       return;
     }
-    const online = this.error === null && this.snapshot !== null;
+    // Offline: the NAS is silent for good, or refuses us (not a busy session).
+    const offline =
+      this.error !== null &&
+      this.error.kind !== ERROR_KINDS.BUSY &&
+      (this.error.kind !== ERROR_KINDS.UNREACHABLE || this.down);
+    const context = { online: !offline, language: this.config.language };
     let states;
-    if (online) {
+    if (this.snapshot && (this.error === null || force)) {
+      // A device just added gets the last values read, even during an error.
       states = deviceStates(this.gladys, {
         nasId: this.nasId,
         snapshot: this.snapshot,
-        context: { online, language: this.config.language },
+        context,
+        keep: this.keep,
       });
-    } else if (this.down) {
-      // Nothing read: only say the NAS is offline once it is.
-      states = deviceStates(this.gladys, {
-        nasId: this.nasId,
-        snapshot: null,
-        context: { online: false, language: this.config.language },
-      });
+    } else if (offline) {
+      // Nothing (new) read: only say the NAS is offline.
+      states = deviceStates(this.gladys, { nasId: this.nasId, snapshot: null, context });
     } else {
       return;
     }

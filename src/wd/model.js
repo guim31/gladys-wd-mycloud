@@ -131,26 +131,39 @@ export function alertLevel(level, code) {
 }
 
 function parseDisks(xml) {
-  return elements(xml, 'disk').map(({ attributes, inner }, index) => {
-    const bay = attributes.id ?? String(index + 1);
-    const flags = {
-      connected: flag(text(inner, 'connected')),
-      failed: flag(text(inner, 'failed')),
-      healthy: flag(text(inner, 'healthy')),
-      overTemp: flag(text(inner, 'over_temp')),
-      sleep: flag(text(inner, 'sleep')),
-    };
-    return {
-      key: itemKey(bay),
-      bay,
-      model:
-        [str(text(inner, 'vendor')), str(text(inner, 'model'))].filter(Boolean).join(' ') || null,
-      size: num(text(inner, 'size')),
-      temperature: celsius(text(inner, 'temp')),
-      ...flags,
-      state: diskState(flags),
-    };
-  });
+  return (
+    elements(xml, 'disk')
+      // An empty bay some firmwares list: not connected, no model, no size.
+      .filter(
+        ({ inner }) =>
+          !(
+            flag(text(inner, 'connected')) === false &&
+            !str(text(inner, 'model')) &&
+            !num(text(inner, 'size'))
+          ),
+      )
+      .map(({ attributes, inner }, index) => {
+        const bay = attributes.id ?? String(index + 1);
+        const flags = {
+          connected: flag(text(inner, 'connected')),
+          failed: flag(text(inner, 'failed')),
+          healthy: flag(text(inner, 'healthy')),
+          overTemp: flag(text(inner, 'over_temp')),
+          sleep: flag(text(inner, 'sleep')),
+        };
+        return {
+          key: itemKey(bay),
+          bay,
+          model:
+            [str(text(inner, 'vendor')), str(text(inner, 'model'))].filter(Boolean).join(' ') ||
+            null,
+          size: num(text(inner, 'size')),
+          temperature: celsius(text(inner, 'temp')),
+          ...flags,
+          state: diskState(flags),
+        };
+      })
+  );
 }
 
 function parseVolumes(xml) {

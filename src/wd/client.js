@@ -140,13 +140,16 @@ export class WdClient {
   }
 
   /** One HTTP exchange; network failures become UNREACHABLE errors. */
-  async send(path, { method = 'GET', body, contentType } = {}) {
+  async send(path, { method = 'GET', body, contentType, accept } = {}) {
     const target = new URL(path, this.url).toString();
     let response;
     try {
       response = await this.request(target, {
         method,
-        headers: this.headers(contentType ? { 'Content-Type': contentType } : {}),
+        headers: this.headers({
+          ...(contentType ? { 'Content-Type': contentType } : {}),
+          ...(accept ? { Accept: accept } : {}),
+        }),
         body,
         // The NAS serves a self-signed certificate over HTTPS.
         insecure: true,
@@ -184,6 +187,7 @@ export class WdClient {
       method: 'POST',
       body: JSON.stringify({ username: this.username, password: encoded }),
       contentType: 'application/json',
+      accept: 'application/json',
     });
     let path = PATHS.LOGIN;
     WdClient.checkRedirect(path, response);
@@ -243,12 +247,16 @@ export class WdClient {
    * @param {boolean} [options.manual] a request of the user: no pause
    * @returns {Promise<string>} the XML body
    */
-  async xml(path, { command, manual = false } = {}) {
+  async xml(path, { command, manual = false, required = false } = {}) {
+    // A session refused right after its own login means a refused password:
+    // some firmwares answer 200 and a cookie to anyone, then the login page.
+    let fresh = false;
     if (!this.cookies) {
       if (!manual && this.now() < this.pausedUntil) {
         throw new WdError(ERROR_KINDS.BUSY, 'automatic logins paused');
       }
       await this.login();
+      fresh = true;
     }
     const exchange = () =>
       command
@@ -258,17 +266,27 @@ export class WdClient {
             contentType: 'application/x-www-form-urlencoded; charset=UTF-8',
           })
         : this.send(path);
-    let response = await exchange();
-    WdClient.checkRedirect(path, response);
-    const refused = (r) =>
+    // The login page instead of XML only tells a lost session on the required
+    // document: an optional command a firmware lacks may answer any page.
+    const lost = (r) =>
       r.status === 401 ||
       r.status === 403 ||
       isRedirect(r.status) ||
-      (r.status === 200 && !isXml(r.body));
-    if (refused(response)) {
+      (required && r.status === 200 && !isXml(r.body));
+    let response = await exchange();
+    WdClient.checkRedirect(path, response);
+    if (lost(response)) {
+      if (fresh) {
+        this.cookies = null;
+        throw new WdError(ERROR_KINDS.AUTH, `${path}: session refused right after the login`, {
+          status: response.status,
+        });
+      }
       await this.relogin({ manual });
       response = await exchange();
-      if (response.status === 401 || response.status === 403) {
+      WdClient.checkRedirect(path, response);
+      if (lost(response)) {
+        this.cookies = null;
         throw new WdError(ERROR_KINDS.AUTH, `${path}: session refused after a new login`, {
           status: response.status,
         });
@@ -299,7 +317,7 @@ export class WdClient {
     if (manual) {
       this.pausedUntil = 0;
     }
-    const sysinfo = await this.xml(PATHS.SYSINFO, { manual });
+    const sysinfo = await this.xml(PATHS.SYSINFO, { manual, required: true });
     const errors = {};
     const optional = async (name, path, command) => {
       try {

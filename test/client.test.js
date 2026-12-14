@@ -154,3 +154,20 @@ test('Set-Cookie headers are read one by one', () => {
   );
   assert.deepEqual(parseSetCookie({}), {});
 });
+
+test('a wrong password answered with an anonymous cookie is a refused password', async () => {
+  const { nas, client } = setup({ password: 'nope' });
+  nas.refusedAs = 'anonymous';
+  assert.equal(await kindOf(client.read()), ERROR_KINDS.AUTH);
+  assert.equal(await kindOf(client.read({ manual: true })), ERROR_KINDS.AUTH);
+});
+
+test('an optional command answering an HTML page is not a lost session', async () => {
+  const { nas, client } = setup();
+  await client.read();
+  nas.htmlCommands.add('cgi_get_alert');
+  const raw = await client.read();
+  assert.equal(raw.alerts, null);
+  assert.match(raw.errors.alerts, /not XML/);
+  assert.equal(nas.logins, 1);
+});

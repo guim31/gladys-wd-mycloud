@@ -112,3 +112,11 @@ test('the content is the same before and after the NAS is added (values, not bin
   const after = await content(world, { language: 'en' });
   assert.deepEqual(types(after), types(before));
 });
+
+test('Refresh without configuration fails in red', async (t) => {
+  const world = await createWorld({ config: { language: 'fr' } });
+  t.after(() => world.app.stop());
+  const ack = await world.fake.widgetAction(WIDGET_KEY, 'refresh', {});
+  assert.equal(ack.success, false);
+  assert.match(ack.error.fr, /Saisissez/);
+});

@@ -7,22 +7,20 @@
 
 const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
 
-/** Decode the five XML entities, numeric references and CDATA sections. */
+/** Decode the five XML entities and numeric references. */
 export function decode(text) {
-  return text
-    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
-    .replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos);/gi, (match, entity) => {
-      if (entity[0] === '#') {
-        const code =
-          entity[1] === 'x' || entity[1] === 'X'
-            ? parseInt(entity.slice(2), 16)
-            : parseInt(entity.slice(1), 10);
-        return Number.isFinite(code) && code > 0 && code <= 0x10ffff
-          ? String.fromCodePoint(code)
-          : '';
-      }
-      return ENTITIES[entity.toLowerCase()] ?? match;
-    });
+  return text.replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos);/gi, (match, entity) => {
+    if (entity[0] === '#') {
+      const code =
+        entity[1] === 'x' || entity[1] === 'X'
+          ? parseInt(entity.slice(2), 16)
+          : parseInt(entity.slice(1), 10);
+      return Number.isFinite(code) && code > 0 && code <= 0x10ffff
+        ? String.fromCodePoint(code)
+        : '';
+    }
+    return ENTITIES[entity.toLowerCase()] ?? match;
+  });
 }
 
 const escapeTag = (tag) => tag.replace(/[^A-Za-z0-9_.-]/g, '');
@@ -56,7 +54,14 @@ export function text(xml, tag) {
   if (!first) {
     return null;
   }
-  return decode(first.inner.replace(/<[^>]+>/g, '')).trim();
+  // CDATA sections are taken as is; elsewhere tags go, then entities are decoded.
+  return first.inner
+    .split(/(<!\[CDATA\[[\s\S]*?\]\]>)/)
+    .map((part) =>
+      part.startsWith('<![CDATA[') ? part.slice(9, -3) : decode(part.replace(/<[^>]+>/g, '')),
+    )
+    .join('')
+    .trim();
 }
 
 /** Whether a body looks like an XML document (and not the HTML login page). */

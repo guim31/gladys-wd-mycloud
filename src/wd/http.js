@@ -32,7 +32,18 @@ export function httpRequest(
   const target = new URL(url);
   const isHttps = target.protocol === 'https:';
 
-  return new Promise((resolve, reject) => {
+  return new Promise((resolveRaw, rejectRaw) => {
+    // `timeout` is an idle timeout: a response that drips forever is cut at
+    // twice the delay all the same.
+    let deadline = null;
+    const resolve = (value) => {
+      clearTimeout(deadline);
+      resolveRaw(value);
+    };
+    const reject = (error) => {
+      clearTimeout(deadline);
+      rejectRaw(error);
+    };
     const request = (isHttps ? https : http).request(
       target,
       {
@@ -71,6 +82,12 @@ export function httpRequest(
       request.destroy(error);
     });
     request.on('error', reject);
+    deadline = setTimeout(() => {
+      const error = new Error(`No complete answer after ${timeoutMs * 2} ms`);
+      error.code = 'ETIMEDOUT';
+      request.destroy(error);
+    }, timeoutMs * 2);
+    deadline.unref?.();
     if (body !== undefined) {
       request.write(body);
     }

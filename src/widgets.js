@@ -237,6 +237,11 @@ async function action(hub, { actionKey }) {
   if (actionKey !== ACTIONS.REFRESH) {
     throw new Error(`Unknown action ${actionKey}`);
   }
+  if (!hub.client) {
+    throw new ActionFailure(
+      hub.config?.addressInvalid ? CONNECTION_TEXT.invalidAddress : CONNECTION_TEXT.notConfigured,
+    );
+  }
   // A manual request: also tries again a password refused before.
   await hub.afterChanges(await hub.poll({ manual: true }));
   if (hub.error) {

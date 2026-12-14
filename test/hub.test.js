@@ -232,3 +232,44 @@ test('the connection status says what is wrong, in four languages', async (t) =>
   assert.match(status.message.fr, /https:\/\//);
   assert.deepEqual(Object.keys(status.message), ['en', 'fr', 'de', 'es']);
 });
+
+test('a refused password sets the NAS offline', async (t) => {
+  const world = await createWorld();
+  t.after(() => world.app.stop());
+  await createDevices(world);
+  await world.fake.configUpdated({ ...CONFIG, password: 'wrong' });
+  assert.equal(stateOf(world, 'online').state, 0);
+});
+
+test('an optional read that fails once does not change the device', async (t) => {
+  const world = await createWorld();
+  t.after(() => world.app.stop());
+  const before = JSON.stringify(world.fake.discoveredDevices);
+  world.nas.missingCommands.add('resource');
+  world.nas.missingCommands.add('get_firm_v_xml');
+  await world.app.hub.rediscover();
+  assert.equal(JSON.stringify(world.fake.discoveredDevices), before);
+});
+
+test('a new configuration during a read reads the NAS anew', async (t) => {
+  const world = await createWorld();
+  t.after(() => world.app.stop());
+  const inFlight = world.app.hub.poll();
+  await world.fake.configUpdated({ ...CONFIG, username: 'Admin' });
+  await inFlight;
+  assert.ok(world.app.hub.snapshot, 'the new client read the NAS');
+  assert.equal(world.fake.connectionStatus.connected, true);
+});
+
+test('a NAS added under its stand-in id keeps it when the serial shows up', async (t) => {
+  const nas = new FakeWd();
+  nas.missingCommands.add('cgi_get_device_info');
+  const world = await createWorld({ nas });
+  t.after(() => world.app.stop());
+  await createDevices(world);
+  const standIn = world.fake.discoveredDevices[0].external_id;
+  assert.match(standIn, /:h[0-9a-f]{12}$/);
+  nas.missingCommands.delete('cgi_get_device_info');
+  await world.app.hub.rediscover();
+  assert.equal(world.fake.discoveredDevices[0].external_id, standIn);
+});

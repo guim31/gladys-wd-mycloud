@@ -42,8 +42,10 @@ What the integration handles:
   No secret.
 - **Network**: HTTP(S) requests to the address of the NAS only, read only
   (login, `/xml/sysinfo.xml` and four read commands of the CGI). The
-  self-signed certificate of the NAS is accepted over HTTPS. No cloud service
-  is contacted.
+  self-signed certificate of the NAS is accepted over HTTPS without
+  verification, as over plain HTTP the password can then be read by whoever
+  controls the local network between Gladys and the NAS. No cloud service is
+  contacted.
 
 Out of scope: Gladys Assistant itself (see its
 [security policy](https://github.com/GladysAssistant/Gladys/security/policy)),

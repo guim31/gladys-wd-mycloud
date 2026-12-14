@@ -289,4 +289,11 @@ long, et sur un « Sie »/« Ihr… » de politesse en allemand. Le store exige 
   cette API : les alertes du NAS (`nas_alert`) les remplacent. Niveau d'alerte : mot de `level`,
   sinon premier chiffre du code (0 critique, 1 avertissement, 2 information) — hypothèse à
   confirmer sur un vrai NAS.
-- Un disque en veille donne `temp` 0 : traité comme absent (pas de 0 °C publié).
+- Un disque en veille donne `temp` 0 : traité comme absent (pas de 0 °C publié). Une baie vide
+  (`connected` 0, ni modèle ni taille) est ignorée.
+- **Session refusée juste après sa propre connexion = mot de passe refusé** (PHP donne un cookie
+  à tout visiteur) : `auth`, jamais `busy`. La page HTML au lieu du XML ne signale une session
+  perdue que sur `sysinfo.xml` ; sur une commande facultative, c'est une commande absente.
+- Texte en CDATA lu tel quel (`src/wd/xml.js`). Fonctionnalités facultatives (CPU, mémoire,
+  micrologiciel, espace) gardées une fois vues, pour qu'une lecture ratée ne change pas l'appareil.
+- Un NAS ajouté sous l'identifiant de repli (hachage, numéro de série illisible) le garde.

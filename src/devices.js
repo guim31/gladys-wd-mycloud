@@ -145,25 +145,28 @@ const short = (label, max) => (label.length > max ? `${label.slice(0, max - 1)}â
  * The features of the NAS for a snapshot: shape, name and value of each.
  * @param {object} snapshot src/wd/model.js parseSnapshot
  * @param {string} language feature names language
+ * @param {Set<string>} [keep] NAS feature keys seen before: kept when a read
+ *   misses them, so that a failed optional command does not change the device
  */
-export function blueprint(snapshot, language) {
+export function blueprint(snapshot, language, keep = new Set()) {
+  const has = (key, value) => value !== null || keep.has(key);
   const names = NAMES[language] ?? NAMES.en;
   const features = [
     { key: K.ONLINE, name: names[K.ONLINE], ...binary, value: (s, ctx) => (ctx.online ? 1 : 0) },
   ];
-  if (snapshot.usedPercent !== null) {
+  if (has(K.USED, snapshot.usedPercent)) {
     features.push(
       { key: K.USED, name: names[K.USED], ...percent, value: (s) => s.usedPercent },
       { key: K.FREE, name: names[K.FREE], ...percent, value: (s) => s.freePercent },
     );
   }
-  if (snapshot.cpu !== null) {
+  if (has(K.CPU, snapshot.cpu)) {
     features.push({ key: K.CPU, name: names[K.CPU], ...percent, value: (s) => s.cpu });
   }
-  if (snapshot.memory !== null) {
+  if (has(K.MEMORY, snapshot.memory)) {
     features.push({ key: K.MEMORY, name: names[K.MEMORY], ...percent, value: (s) => s.memory });
   }
-  if (snapshot.firmware !== null) {
+  if (has(K.FIRMWARE, snapshot.firmware)) {
     features.push({ key: K.FIRMWARE, name: names[K.FIRMWARE], ...text, value: (s) => s.firmware });
   }
   for (const volume of snapshot.volumes) {
@@ -236,15 +239,16 @@ export const deviceIds = (gladys, nasId) => gladys.externalIds(DEVICE_TYPE, nasI
  * @param {string} [options.model]
  * @param {object} options.snapshot src/wd/model.js parseSnapshot
  * @param {string} [options.language] feature names language
+ * @param {Set<string>} [options.keep] see blueprint
  */
-export function buildDevice(gladys, { nasId, name, model, snapshot, language = 'en' }) {
+export function buildDevice(gladys, { nasId, name, model, snapshot, language = 'en', keep }) {
   const ids = deviceIds(gladys, nasId);
   return {
     name: name.slice(0, 255),
     external_id: ids.device,
     model: (model ?? 'WD My Cloud').slice(0, 255),
     should_poll: false,
-    features: blueprint(snapshot, language).map((feature) => ({
+    features: blueprint(snapshot, language, keep).map((feature) => ({
       name: feature.name.slice(0, 255),
       external_id: ids.feature(feature.key),
       ...feature.definition,
@@ -261,13 +265,13 @@ export function buildDevice(gladys, { nasId, name, model, snapshot, language = '
  * @param {object} gladys SDK client
  * @param {{ nasId: string, snapshot: object|null, context: { online: boolean, language: string } }} options
  */
-export function deviceStates(gladys, { nasId, snapshot, context }) {
+export function deviceStates(gladys, { nasId, snapshot, context, keep }) {
   const ids = deviceIds(gladys, nasId);
   if (!snapshot) {
     return [{ device_feature_external_id: ids.feature(K.ONLINE), state: context.online ? 1 : 0 }];
   }
   const states = [];
-  for (const feature of blueprint(snapshot, context.language)) {
+  for (const feature of blueprint(snapshot, context.language, keep)) {
     const raw = feature.value(snapshot, context);
     const id = ids.feature(feature.key);
     if (feature.text) {
