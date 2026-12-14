@@ -10,6 +10,8 @@ the notes of the version's GitHub Release.
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-14
+
 ### Added
 
 - WD My Cloud NAS (My Cloud OS 5) on the local network, without mycloud.com: one
@@ -23,3 +25,6 @@ the notes of the version's GitHub Release.
 - A "Test the connection" action.
 - Texts in English, French, German and Spanish; documentation in the four
   languages.
+
+[Unreleased]: https://github.com/guim31/gladys-wd-mycloud/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/guim31/gladys-wd-mycloud/releases/tag/v1.0.0
