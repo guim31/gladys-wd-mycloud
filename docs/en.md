@@ -1,61 +1,135 @@
-# Demo Devices Template
+# WD My Cloud
 
-This is the user documentation of the integration. Gladys re-hosts this file
-and shows a permanent **Documentation** link to it in the Configuration screen
-(in the user's language, with English as the fallback) — it is when
-configuring that the user needs it most. Keep the short onboarding hints in
-the `section` blocks of the manifest `config_schema`; put the long
-step-by-step (screenshots, troubleshooting…) here.
+Follow a Western Digital **My Cloud** NAS (My Cloud OS 5: EX2 Ultra, PR2100,
+PR4100, EX4100, DL2100, DL4100, Mirror Gen 2…) in Gladys: space used, disks and
+their temperature, volumes, and the alerts of the NAS. Everything stays on your
+local network: the integration talks to the web interface of the NAS, the
+mycloud.com cloud is neither needed nor contacted. Read only: nothing is ever
+changed on the NAS.
+
+> **Developed without the hardware: feedback welcome.** The integration follows
+> what the open-source project wdnas_client reads on a My Cloud EX2 Ultra; tell
+> us how it goes with yours on
+> [GitHub](https://github.com/guim31/gladys-wd-mycloud/issues).
+
+Not affiliated with Western Digital. My Cloud is a trademark of Western Digital.
 
 ## What you get
 
-Six demo devices show up after installation: a weather station (real data
-from Open-Meteo), a switch, a dimmable light, a smart plug with power
-metering, a motion sensor and a camera.
+One device, the NAS, proposed in the **Discover** tab of the integration.
+
+### The NAS
+
+- **Online**: 1 while the NAS answers.
+- **Space used** and **Free space**, in % of all the volumes.
+- **CPU** and **Memory**: load, in %.
+- **Firmware**: the My Cloud OS version.
+
+### Volumes
+
+For each volume (`Volume_1` here): **Volume_1 state** (Mounted, Locked, Not
+mounted) and **Volume_1 alert** (1 when it is locked or not mounted).
+
+### Disks
+
+For each bay: **Disk 1 temperature**, **Disk 1 state** and **Disk 1 alert**. The
+states are Healthy, Asleep, Too hot, Not detected, Unhealthy and Failed; the
+alert is 1 for the last four. A sleeping disk sends no temperature: the last one
+stays. The features follow the bay, not the disk: a replaced disk keeps the
+history.
+
+## Before you start
+
+### The admin account
+
+The local API of My Cloud OS needs an **administrator** account: the one you use
+in the web interface (often `admin`), with its local password (not the one of
+mycloud.com).
+
+### One session at a time
+
+My Cloud OS keeps one web session for the admin account. Gladys keeps its
+session between reads, so it logs in rarely; but while you work in the web
+interface, each side may end the session of the other. When the session of
+Gladys ends again soon after a login, Gladys stops logging in for 15 minutes,
+so you can work quietly. A longer refresh interval also helps.
 
 ## Configuration
 
-1. Open the **Configuration** tab of the integration.
-2. Set the **latitude** and **longitude** the demo weather station should
-   observe (they default to Paris), and pick your temperature unit.
-   The **refresh interval** sets how often the weather station and the
-   plug's power are read: every 5 minutes by default, every minute at most.
-3. Save: the devices appear in the **Discovery** tab, ready to be added.
+1. **NAS address**: the address you type in the browser, `192.168.1.50` or the
+   name of the NAS. If the NAS only accepts HTTPS, type `https://192.168.1.50`
+   (its self-signed certificate is accepted).
+2. **Admin user name** and **Password**.
+3. **Refresh interval**: every 1, 2 (default), 5 or 10 minutes.
+4. **Language of the names and states**: the language of the feature names,
+   the states and the scene variables (Gladys does not tell it to the
+   integration). The names are frozen when the device is added.
 
-The **Prefer the local connection** toggle drives the demo plug: it reports
-the channel it actually uses as a badge (local or cloud), with an orange dot
-when it runs degraded (local refused, cloud fallback).
-
-## Actions
-
-- **Test the weather provider** — performs a live request to Open-Meteo and
-  shows the current temperature and humidity under the button.
-- **Identify a device** — pick one of your devices in the list and it will
-  signal itself (the demo light "blinks" in the logs).
+Then open the **Discover** tab and add the NAS. A disk or a volume added later
+shows as an update of the device in that tab.
 
 ## Scenes
 
-The integration adds its own cards to the scene editor (Gladys 5.1 or
-later), under the **Integrations** category:
+Four triggers, each fired by the integration whether the NAS was added to Gladys
+or not:
 
-- **Motion detected** (trigger) — starts the scene when a demo motion sensor
-  sees something move. Optionally pick the sensor and what moved (person,
-  animal); left empty, any detection matches. The following actions can
-  read what moved with `{{triggerEvent.data.target}}`.
-- **Identify a device** (action) — makes the chosen device signal itself.
-  It returns whether the device could signal itself, so the following
-  actions can depend on it.
+- **Disk problem**: a disk becomes Too hot, Not detected, Unhealthy or Failed;
+  again if it gets worse. Filter: the **Bay**. Variables: NAS, Disk, Model,
+  State, Temperature (°C).
+- **Volume problem**: a volume becomes Locked or Not mounted. Variables: NAS,
+  Volume, State.
+- **NAS alert**: a new alert shows in the notifications of My Cloud OS (fan
+  failure, temperature, volume almost full, disk, firmware update…). Filter: the
+  **Level** (Critical, Warning, Information). Variables: NAS, Level, Message,
+  Details, Alert code. The alerts already there when the integration starts are
+  not announced.
+- **NAS unreachable**: the NAS did not answer two reads in a row (about 20
+  seconds apart); once, until it answers again.
 
-## Dashboard
+Example: "When a **NAS alert** of level Critical arrives, send me its Message".
 
-Add the **Demo status** widget to a dashboard: it shows the live
-temperature of the weather station and the power of the office plug, the
-connection the plug currently uses (orange when degraded) and the observed
-location. Its **Identify the light** button makes the demo light signal
-itself.
+## Dashboard widget
+
+The **WD My Cloud** widget shows the space used, the CPU and memory load and the
+hottest disk, then the disks and volumes, the problems first, and the firmware.
+The **Refresh** button reads the NAS at once. The **Hide** setting leaves out
+the CPU, the memory, the hottest disk, the list or the button.
+
+## Test the connection
+
+The **Test the connection** action of the integration page reads the NAS at
+once and says what it found (model, firmware, volumes, disks), or why it failed.
+It also tries again a password refused before.
+
+## Limits
+
+- No fan speed and no system temperature: the API used gives neither. A fan
+  failure or an overheating NAS still arrives as a **NAS alert**.
+- No "update available" information on OS 5: the firmware version is shown,
+  and My Cloud OS announces new firmware through its alerts.
+- The space is the total of all the volumes; the volumes have no use of their
+  own in this API.
+- My Cloud Home and the single-bay My Cloud (OS 3, end of support) are not
+  the target: OS 3 is tried, without any guarantee.
+- The alert levels come from the alert codes of My Cloud OS (0xxx critical,
+  1xxx warning, 2xxx information) when the NAS does not name the level.
 
 ## Troubleshooting
 
-The integration logs everything it does: check the integration logs from the
-Gladys UI (or `docker logs` on the host) with `LOG_LEVEL=debug` for the full
-detail.
+- **does not answer**: check the address in a browser on the same network, and
+  that the NAS is on.
+- **user name or password refused**: use the admin account and its local
+  password, then save the configuration. Gladys does not retry a refused
+  password on its own, so that the account is not locked.
+- **the NAS only accepts HTTPS**: type `https://` before the address.
+- **admin session in use in the web interface**: you are logged in the web
+  interface; Gladys tries again 15 minutes later, or at once with **Test the
+  connection**.
+- Detailed logs: set `LOG_LEVEL=debug` on the integration.
+
+## Feedback
+
+Developed without the hardware, from the API that
+[J-shw/wdnas_client](https://github.com/J-shw/wdnas_client) (MIT) documents.
+Questions, answers of your NAS (anonymized) and models that work:
+[GitHub issues](https://github.com/guim31/gladys-wd-mycloud/issues).

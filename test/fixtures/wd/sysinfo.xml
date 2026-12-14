@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<config>
+	<disks>
+		<disk id="1">
+			<name>sda</name>
+			<connected>1</connected>
+			<vendor>WDC</vendor>
+			<model>WD40EFPX-68C6CN0</model>
+			<rev>81.00A81</rev>
+			<sn>WD-TESTDISK0001</sn>
+			<size>4000787030016</size>
+			<failed>0</failed>
+			<healthy>1</healthy>
+			<removable>0</removable>
+			<over_temp>0</over_temp>
+			<temp>38</temp>
+			<sleep>0</sleep>
+		</disk>
+		<disk id="2">
+			<name>sdb</name>
+			<connected>1</connected>
+			<vendor>WDC</vendor>
+			<model>WD40EFPX-68C6CN0</model>
+			<rev>81.00A81</rev>
+			<sn>WD-TESTDISK0002</sn>
+			<size>4000787030016</size>
+			<failed>0</failed>
+			<healthy>1</healthy>
+			<removable>0</removable>
+			<over_temp>0</over_temp>
+			<temp>41</temp>
+			<sleep>0</sleep>
+		</disk>
+	</disks>
+	<vols>
+		<vol id="1">
+			<name>Volume_1</name>
+			<label>Volume_1</label>
+			<encrypted>0</encrypted>
+			<unlocked>1</unlocked>
+			<mounted>1</mounted>
+			<size>3896294658048</size>
+		</vol>
+	</vols>
+	<size>
+		<total_size>3896294658048</total_size>
+		<total_used_size>1558517863219</total_used_size>
+		<total_unused_size>2337776794829</total_unused_size>
+	</size>
+</config>

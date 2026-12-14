@@ -1,169 +1,255 @@
 // -----------------------------------------------------------------------------
-// Dashboard widgets (SDK v0.14+, Gladys 5.1+).
+// Dashboard widget (manifest `widgets`, Gladys 5.1+): `nas`.
 //
-// A widget puts the integration's own data on the Gladys dashboard without a
-// dedicated core widget. The manifest `widgets` field declares its identity
-// (key, label, icon, optional per-instance `settings`); at runtime the
-// integration returns a DECLARATIVE content — `text`, `value`, `gauge`,
-// `status`, `chart`, `card-list`, `image`, `button` — that the core renders
-// with its own theme, dark mode and translations. No HTML, no CSS.
+// The use case: a glance at the wall tablet tells whether the NAS is fine and
+// how full it is. A gauge of the space used, two of the CPU and memory load,
+// the hottest disk as a tile, then the rows: the disks and volumes that need
+// attention first, then every disk with its temperature and every volume. A
+// NAS that does not answer says so in words.
 //
-// Each entry of WIDGETS is keyed by the widget `key` and exposes:
-//   - get(gladys, { settings, language, units, config }): the content,
-//     registered by index.js with `gladys.onWidgetGet(key, ...)`;
-//   - action(gladys, { actionKey, params, settings, config }) (optional): a
-//     tapped `button` carrying an `action`, registered with
-//     `gladys.onWidgetAction`.
+// One NAS per installation, so the only setting hides the optional blocks.
+// The figures are sent as values, not bound to device features: the widget
+// works before the NAS is added to Gladys.
 //
-// Check your contents in the tests with `validateWidgetContent` (exported by
-// the SDK, see test/widgets.test.js), or run with DEBUG=gladys-integration-sdk
-// to have the SDK log every violation of the vocabulary and the budget.
+// Budget (8 components, 2 texts): a heading, three gauges, a tile, one status
+// list of eight rows at most and a Refresh button; a heading, one text and the
+// button when the NAS does not answer.
 // -----------------------------------------------------------------------------
 
+import { WIDGET_COLORS } from '@gladysassistant/integration-sdk';
+import { WIDGET_KEY } from './hub.js';
+import { DISK_STATES, VOLUME_STATES } from './wd/model.js';
 import {
-  createLogger,
-  DEVICE_FEATURE_CATEGORIES,
-  DEVICE_TRANSPORTS,
-  WIDGET_COLORS,
-} from '@gladysassistant/integration-sdk';
-import { identifyDevice } from './devices/index.js';
-import { weatherStation } from './devices/weatherStation.js';
-import { plug } from './devices/plug.js';
-import { light } from './devices/light.js';
+  ActionFailure,
+  CONNECTION_TEXT,
+  DISK_STATE_TEXT,
+  DISK_TEXT,
+  ERROR_TEXT,
+  VOLUME_STATE_TEXT,
+  labelled,
+  pick,
+} from './texts.js';
 
-const logger = createLogger({ name: 'widgets' });
+// Action key of the button and options of the `hide` setting: permanent once published.
+export const ACTIONS = Object.freeze({ REFRESH: 'refresh' });
+export const HIDEABLE = Object.freeze(['cpu', 'memory', 'temperature', 'list', 'refresh']);
 
-// Widget key, as declared in the manifest `widgets` field.
-export const DEMO_STATUS_WIDGET = 'demo_status';
+export const MAX_ROWS = 8;
 
-// Keys of the `button` actions the demo_status content declares.
-const DEMO_STATUS_ACTIONS = { IDENTIFY_LIGHT: 'identify_light' };
-
-// How the plug transport reads in the status list.
-const TRANSPORT_STATUS = {
-  [DEVICE_TRANSPORTS.LOCAL]: { value: { en: 'Local', fr: 'Locale' }, color: WIDGET_COLORS.SUCCESS },
-  [DEVICE_TRANSPORTS.CLOUD]: { value: { en: 'Cloud', fr: 'Cloud' }, color: WIDGET_COLORS.INFO },
-  [DEVICE_TRANSPORTS.UNREACHABLE]: {
-    value: { en: 'Unreachable', fr: 'Injoignable' },
-    color: WIDGET_COLORS.DANGER,
+export const TEXT = {
+  waiting: {
+    en: 'Waiting for the first answer of the NAS…',
+    fr: 'En attente de la première réponse du NAS…',
+    de: 'Warte auf die erste Antwort des NAS …',
+    es: 'Esperando la primera respuesta del NAS…',
+  },
+  used: { en: 'Space used', fr: 'Espace utilisé', de: 'Belegt', es: 'Espacio usado' },
+  cpu: { en: 'CPU', fr: 'Processeur', de: 'Prozessor', es: 'Procesador' },
+  memory: { en: 'Memory', fr: 'Mémoire', de: 'Speicher', es: 'Memoria' },
+  hottest: {
+    en: 'Hottest disk',
+    fr: 'Disque le + chaud',
+    de: 'Heißeste Platte',
+    es: 'Disco más caliente',
+  },
+  firmware: { en: 'Firmware', fr: 'Micrologiciel', de: 'Firmware', es: 'Firmware' },
+  more: { en: 'Others', fr: 'Autres', de: 'Weitere', es: 'Otros' },
+  refresh: { en: 'Refresh', fr: 'Actualiser', de: 'Aktualisieren', es: 'Actualizar' },
+  refreshed: {
+    en: 'NAS read again.',
+    fr: 'NAS relu.',
+    de: 'NAS neu gelesen.',
+    es: 'NAS leído de nuevo.',
   },
 };
 
-// A live tile references a feature by its external_id: read it from the
-// discovery payload itself, so the widget and the device never disagree.
-function featureExternalId(gladys, config, blueprint, category) {
-  const device = blueprint.buildDevice(gladys, config);
-  return device.features.find((feature) => feature.category === category).external_id;
+const t = (text, language) => pick(text, language);
+const fit = (text, max) => (text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text);
+
+/** Danger from 90, warning from 80: what a monitoring tool shows in red and orange. */
+const usageColor = (value) =>
+  value >= 90 ? WIDGET_COLORS.DANGER : value >= 80 ? WIDGET_COLORS.WARNING : WIDGET_COLORS.SUCCESS;
+// WD Red drives are rated up to 65 °C; above 50 °C a disk runs hot.
+const temperatureColor = (celsius) =>
+  celsius >= 60
+    ? WIDGET_COLORS.DANGER
+    : celsius >= 50
+      ? WIDGET_COLORS.WARNING
+      : WIDGET_COLORS.NEUTRAL;
+const stateColor = (severity) => (severity >= 2 ? WIDGET_COLORS.DANGER : WIDGET_COLORS.WARNING);
+
+/** The `hide` setting: a list of HIDEABLE options (an array, or a comma list). */
+export function hiddenBlocks(settings) {
+  const raw = settings?.hide;
+  const list = Array.isArray(raw) ? raw : typeof raw === 'string' ? raw.split(',') : [];
+  return new Set(list.map((item) => String(item).trim()).filter((item) => HIDEABLE.includes(item)));
 }
 
-function plugConnectionStatus(gladys, config) {
-  const { transport, degraded } = plug.transport(gladys, config);
-  const { value, color } = TRANSPORT_STATUS[transport];
-  if (degraded) {
+function message(text, language, ttl = 300) {
+  return {
+    ttl_seconds: ttl,
+    components: [{ type: 'text', variant: 'body', text: t(text, language) }],
+  };
+}
+
+const refreshButton = (language) => ({
+  type: 'button',
+  label: t(TEXT.refresh, language),
+  icon: 'refresh-cw',
+  style: 'secondary',
+  action: { key: ACTIONS.REFRESH },
+});
+
+const gauge = (label, value, language) => ({
+  type: 'gauge',
+  value: Math.round(value),
+  min: 0,
+  max: 100,
+  unit: '%',
+  label: t(label, language),
+  color: usageColor(value),
+});
+
+/** The rows of the status list, the problems first. */
+export function rows(snapshot, language) {
+  const alerts = [];
+  const others = [];
+  for (const disk of snapshot.disks) {
+    const state = DISK_STATES[disk.state];
+    const label = fit(`${t(DISK_TEXT, language)} ${disk.bay}`, 40);
+    if (state.alert) {
+      alerts.push({
+        label,
+        value: t(DISK_STATE_TEXT[disk.state], language),
+        icon: 'alert-octagon',
+        color: stateColor(state.severity),
+      });
+      continue;
+    }
+    others.push({
+      label,
+      value:
+        disk.temperature === null
+          ? t(DISK_STATE_TEXT[disk.state], language)
+          : `${Math.round(disk.temperature)} °C`,
+      icon: 'hard-drive',
+      color: disk.temperature === null ? WIDGET_COLORS.NEUTRAL : temperatureColor(disk.temperature),
+    });
+  }
+  for (const volume of snapshot.volumes) {
+    const state = VOLUME_STATES[volume.state];
+    (state.alert ? alerts : others).push({
+      label: fit(volume.label, 40),
+      value: t(VOLUME_STATE_TEXT[volume.state], language),
+      icon: state.alert ? 'alert-triangle' : 'database',
+      color: state.alert ? stateColor(state.severity) : WIDGET_COLORS.SUCCESS,
+    });
+  }
+  if (snapshot.firmware) {
+    others.push({
+      label: t(TEXT.firmware, language),
+      value: fit(snapshot.firmware, 40),
+      icon: 'info',
+      color: WIDGET_COLORS.NEUTRAL,
+    });
+  }
+  const all = [...alerts, ...others];
+  if (all.length <= MAX_ROWS) {
+    return all;
+  }
+  const shown = all.slice(0, MAX_ROWS - 1);
+  shown.push({
+    label: t(TEXT.more, language),
+    value: `+${all.length - shown.length}`,
+    icon: 'more-horizontal',
+    color: WIDGET_COLORS.NEUTRAL,
+  });
+  return shown;
+}
+
+/** The gauges, the tile and the rows of a NAS that answers. */
+function nasComponents(snapshot, language, hidden) {
+  const components = [];
+  if (snapshot.usedPercent !== null) {
+    components.push(gauge(TEXT.used, snapshot.usedPercent, language));
+  }
+  if (snapshot.cpu !== null && !hidden.has('cpu')) {
+    components.push(gauge(TEXT.cpu, snapshot.cpu, language));
+  }
+  if (snapshot.memory !== null && !hidden.has('memory')) {
+    components.push(gauge(TEXT.memory, snapshot.memory, language));
+  }
+  if (snapshot.maxTemperature !== null && !hidden.has('temperature')) {
+    components.push({
+      type: 'value',
+      value: Math.round(snapshot.maxTemperature),
+      unit: '°C',
+      label: t(TEXT.hottest, language),
+      icon: 'thermometer',
+      color: temperatureColor(snapshot.maxTemperature),
+    });
+  }
+  const items = hidden.has('list') ? [] : rows(snapshot, language);
+  if (items.length > 0) {
+    components.push({ type: 'status', items });
+  }
+  return components;
+}
+
+async function get(hub, { language = 'en', settings = {} } = {}) {
+  const view = hub.view();
+  const hidden = hiddenBlocks(settings);
+  const button = hidden.has('refresh') ? [] : [refreshButton(language)];
+  if (!view.configured) {
+    return message(
+      hub.config?.addressInvalid ? CONNECTION_TEXT.invalidAddress : CONNECTION_TEXT.notConfigured,
+      language,
+    );
+  }
+  if (!view.online) {
+    if (!view.error) {
+      return message(TEXT.waiting, language, 30);
+    }
     return {
-      value: { en: `${value.en} (degraded mode)`, fr: `${value.fr} (mode dégradé)` },
-      color: WIDGET_COLORS.WARNING,
+      ttl_seconds: 30,
+      components: [
+        { type: 'text', variant: 'heading', text: fit(view.name, 40) },
+        {
+          type: 'text',
+          variant: 'body',
+          text: labelled(view.name, t(ERROR_TEXT[view.error.kind], language), language),
+        },
+        ...button,
+      ],
     };
   }
-  return { value, color };
+  return {
+    ttl_seconds: 60,
+    components: [
+      { type: 'text', variant: 'heading', text: fit(view.name, 40) },
+      ...nasComponents(view.snapshot, language, hidden),
+      ...button,
+    ],
+  };
+}
+
+async function action(hub, { actionKey }) {
+  if (actionKey !== ACTIONS.REFRESH) {
+    throw new Error(`Unknown action ${actionKey}`);
+  }
+  if (!hub.client) {
+    throw new ActionFailure(
+      hub.config?.addressInvalid ? CONNECTION_TEXT.invalidAddress : CONNECTION_TEXT.notConfigured,
+    );
+  }
+  // A manual request: also tries again a password refused before.
+  await hub.afterChanges(await hub.poll({ manual: true }));
+  if (hub.error) {
+    throw new ActionFailure(hub.errorMessage());
+  }
+  return TEXT.refreshed;
 }
 
 export const WIDGETS = {
-  [DEMO_STATUS_WIDGET]: {
-    // `settings` holds the per-instance values of the declared `settings`
-    // (none here); `language` and `units` are those of the user viewing the
-    // dashboard, for the values you format yourself. Multi-language objects
-    // (`{ en, fr }`) are picked by the core, like everywhere else.
-    async get(gladys, { config }) {
-      logger.debug(`onWidgetGet <- ${DEMO_STATUS_WIDGET}`);
-      return {
-        // Reload policy: the computed parts below only change with the
-        // config, and index.js nudges the widget on every (re)connection and
-        // config update (see refreshWidgets) — the TTL is just a safety net.
-        ttl_seconds: 300,
-        components: [
-          // Device-bound tiles: LIVE, they follow the published states over
-          // the core's real-time path. No TTL, no nudge involved.
-          {
-            type: 'value',
-            label: { en: 'Temperature', fr: 'Température' },
-            icon: 'thermometer',
-            device_feature: featureExternalId(
-              gladys,
-              config,
-              weatherStation,
-              DEVICE_FEATURE_CATEGORIES.TEMPERATURE_SENSOR,
-            ),
-          },
-          {
-            type: 'value',
-            label: { en: 'Office plug', fr: 'Prise du bureau' },
-            icon: 'zap',
-            device_feature: featureExternalId(
-              gladys,
-              config,
-              plug,
-              DEVICE_FEATURE_CATEGORIES.ENERGY_SENSOR,
-            ),
-          },
-          // Computed rows: what the integration knows that no device feature
-          // carries. Served from the core cache until the TTL or a nudge.
-          {
-            type: 'status',
-            items: [
-              {
-                label: { en: 'Plug connection', fr: 'Connexion de la prise' },
-                icon: 'wifi',
-                ...plugConnectionStatus(gladys, config),
-              },
-              {
-                label: { en: 'Observed location', fr: 'Position observée' },
-                icon: 'map-pin',
-                value: `${config.latitude.toFixed(2)}, ${config.longitude.toFixed(2)}`,
-                color: WIDGET_COLORS.NEUTRAL,
-              },
-            ],
-          },
-          // `params` are declared HERE and sent back as-is: the handler never
-          // receives user input (a dashboard can hang on a public wall).
-          {
-            type: 'button',
-            label: { en: 'Identify the light', fr: 'Identifier la lampe' },
-            icon: 'eye',
-            style: 'secondary',
-            action: {
-              key: DEMO_STATUS_ACTIONS.IDENTIFY_LIGHT,
-              params: { device: light.deviceExternalId(gladys) },
-            },
-          },
-        ],
-      };
-    },
-
-    // Resolve an optional toast (string or multi-language object, ≤ 200
-    // characters). After a successful action the core drops the cached
-    // content and every open dashboard refetches it: no nudge needed.
-    async action(gladys, { actionKey, params, config }) {
-      logger.info(`onWidgetAction <- ${DEMO_STATUS_WIDGET}.${actionKey}`);
-      if (actionKey === DEMO_STATUS_ACTIONS.IDENTIFY_LIGHT) {
-        return identifyDevice(gladys, params.device, config);
-      }
-      // Throwing acks the action as failed: the message reaches the user.
-      throw new Error(`Unknown widget action: ${actionKey}`);
-    },
-  },
+  [WIDGET_KEY]: { get, action },
 };
-
-/**
- * Freshness nudge: ask the core to re-pull every widget NOW instead of
- * waiting for the content TTL. Call it when you KNOW a computed content
- * changed (here: the config, which drives the plug transport and the observed
- * location) — and after every (re)connection, since the nudges are
- * fire-and-forget: rate-limited core-side to 1 per 10 s per widget, dropped
- * silently while disconnected.
- */
-export function refreshWidgets(gladys) {
-  for (const key of Object.keys(WIDGETS)) {
-    gladys.requestWidgetRefresh(key);
-  }
-}
