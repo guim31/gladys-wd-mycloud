@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<config>
+	<alerts>
+		<code>2003</code>
+		<seq_num>17</seq_num>
+		<level>2</level>
+		<msg>Firmware Update Successful</msg>
+		<desc>The firmware was successfully updated to version 5.31.108.</desc>
+		<time>1765000000</time>
+	</alerts>
+</config>

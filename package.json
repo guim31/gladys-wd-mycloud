@@ -1,8 +1,8 @@
 {
-  "name": "gladys-integration-template-js",
+  "name": "gladys-wd-mycloud",
   "version": "1.0.0",
   "private": true,
-  "description": "Official starter template to build an external integration for Gladys Assistant with the JavaScript SDK.",
+  "description": "Gladys Assistant integration for WD My Cloud NAS (My Cloud OS 5), local, read only.",
   "type": "module",
   "main": "index.js",
   "scripts": {

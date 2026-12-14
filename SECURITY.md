@@ -30,6 +30,21 @@ Gladys before reporting a problem.
 
 In scope: the code of this repository and the Docker image it publishes.
 
+What the integration handles:
+
+- **Secrets**: the admin password of the NAS, kept by Gladys in the
+  integration configuration and sent only to the NAS, base64-encoded as its web
+  interface does (plain HTTP unless the address starts with `https://`). The
+  session cookie stays in memory. Neither is ever logged or written to disk.
+- **`/data`**: one JSON file (`wd-mycloud-state.json`) with the serial number
+  of the NAS, the last state of each disk and volume and the ids of the NAS
+  alerts already announced, so that a restart does not repeat a scene event.
+  No secret.
+- **Network**: HTTP(S) requests to the address of the NAS only, read only
+  (login, `/xml/sysinfo.xml` and four read commands of the CGI). The
+  self-signed certificate of the NAS is accepted over HTTPS. No cloud service
+  is contacted.
+
 Out of scope: Gladys Assistant itself (see its
 [security policy](https://github.com/GladysAssistant/Gladys/security/policy)),
-and the third-party services and devices the integration talks to.
+and the NAS and its firmware.

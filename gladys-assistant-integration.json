@@ -1,177 +1,635 @@
 {
   "manifest_version": 1,
   "type": "device",
-  "name": "Demo Devices Template",
+  "name": "WD My Cloud",
   "description": {
-    "en": "Starter template showing sensors, a switch, a dimmable light and a smart plug.",
-    "fr": "Template de démarrage : capteurs, interrupteur, lampe variable et prise connectée."
+    "en": "Monitor a WD My Cloud NAS locally: space used, disks, temperatures, volumes and alerts.",
+    "fr": "Surveillez un NAS WD My Cloud en local : espace utilisé, disques, températures, volumes, alertes.",
+    "de": "Überwache ein WD-My-Cloud-NAS lokal: Belegung, Festplatten, Temperaturen, Volumes, Warnungen.",
+    "es": "Supervise un NAS WD My Cloud en local: espacio usado, discos, temperaturas, volúmenes y alertas."
   },
   "version": "1.0.0",
-  "docker_image": "ghcr.io/gladysassistant/integration-template-js:1.0.0",
+  "docker_image": "ghcr.io/guim31/gladys-wd-mycloud:1.0.0",
   "gladys_version": ">=5.1.0",
-  "cover_image": "https://raw.githubusercontent.com/GladysAssistant/integration-template-js/master/cover.png",
-  "categories": ["lighting", "security", "environment"],
-  "transports": ["local", "cloud"],
+  "cover_image": "https://raw.githubusercontent.com/guim31/gladys-wd-mycloud/main/cover.png",
+  "categories": ["servers", "network"],
+  "transports": ["local"],
   "config_schema": [
     {
       "key": "intro",
       "type": "section",
-      "label": { "en": "Getting started", "fr": "Pour commencer" },
+      "label": {
+        "en": "Your WD My Cloud",
+        "fr": "Votre WD My Cloud",
+        "de": "Dein WD My Cloud",
+        "es": "Su WD My Cloud"
+      },
       "description": {
-        "en": "The demo weather station reads real data from the free Open-Meteo API: pick the coordinates to observe. No account, no API key.",
-        "fr": "La station météo de démonstration lit de vraies données via l'API gratuite Open-Meteo : choisissez les coordonnées à observer. Pas de compte, pas de clé d'API."
+        "en": "Gladys reads the NAS on your local network through its web interface (My Cloud OS 5, OS 3 tried too); mycloud.com is not needed. Read only. Developed without the hardware: feedback welcome. Not affiliated with Western Digital.",
+        "fr": "Gladys lit le NAS sur votre réseau local par son interface web (My Cloud OS 5, OS 3 essayé aussi) ; mycloud.com n'est pas nécessaire. Lecture seule. Développée sans le matériel : retours bienvenus. Non affiliée à Western Digital.",
+        "de": "Gladys liest das NAS im lokalen Netzwerk über seine Weboberfläche (My Cloud OS 5, OS 3 wird auch versucht); mycloud.com ist nicht nötig. Nur lesend. Ohne die Hardware entwickelt: Rückmeldungen willkommen. Nicht mit Western Digital verbunden.",
+        "es": "Gladys lee el NAS en su red local mediante su interfaz web (My Cloud OS 5, también se prueba OS 3); mycloud.com no es necesario. Solo lectura. Desarrollada sin el hardware: se agradecen los comentarios. No afiliada a Western Digital."
       },
       "links": [
         {
-          "url": "https://open-meteo.com/en/docs",
-          "label": { "en": "Open-Meteo documentation", "fr": "Documentation Open-Meteo" }
+          "url": "https://github.com/guim31/gladys-wd-mycloud/blob/main/docs/en.md",
+          "label": {
+            "en": "Setup guide",
+            "fr": "Guide d'installation",
+            "de": "Installationsanleitung",
+            "es": "Guía de instalación"
+          }
         }
       ]
     },
     {
-      "key": "latitude",
-      "type": "number",
-      "label": { "en": "Latitude", "fr": "Latitude" },
-      "description": {
-        "en": "Latitude used for the demo weather sensor.",
-        "fr": "Latitude utilisée par le capteur météo de démonstration."
-      },
-      "placeholder": { "en": "e.g. 48.8566", "fr": "ex. 48.8566" },
+      "key": "address",
+      "type": "string",
       "required": true,
-      "default": 48.8566,
-      "min": -90,
-      "max": 90
+      "label": {
+        "en": "NAS address",
+        "fr": "Adresse du NAS",
+        "de": "NAS-Adresse",
+        "es": "Dirección del NAS"
+      },
+      "placeholder": {
+        "en": "192.168.1.50",
+        "fr": "192.168.1.50",
+        "de": "192.168.1.50",
+        "es": "192.168.1.50"
+      },
+      "description": {
+        "en": "IP address or name of the NAS on your network, as in the browser: 192.168.1.50, or https://192.168.1.50 if it only accepts HTTPS.",
+        "fr": "Adresse IP ou nom du NAS sur votre réseau, comme dans le navigateur : 192.168.1.50, ou https://192.168.1.50 s'il n'accepte que HTTPS.",
+        "de": "IP-Adresse oder Name des NAS in deinem Netzwerk, wie im Browser: 192.168.1.50, oder https://192.168.1.50, wenn es nur HTTPS akzeptiert.",
+        "es": "Dirección IP o nombre del NAS en su red, como en el navegador: 192.168.1.50, o https://192.168.1.50 si solo acepta HTTPS."
+      }
     },
     {
-      "key": "longitude",
-      "type": "number",
-      "label": { "en": "Longitude", "fr": "Longitude" },
-      "description": {
-        "en": "Longitude used for the demo weather sensor.",
-        "fr": "Longitude utilisée par le capteur météo de démonstration."
-      },
-      "placeholder": { "en": "e.g. 2.3522", "fr": "ex. 2.3522" },
-      "required": true,
-      "default": 2.3522,
-      "min": -180,
-      "max": 180
-    },
-    {
-      "key": "unit",
-      "type": "select",
-      "label": { "en": "Temperature unit", "fr": "Unité de température" },
+      "key": "username",
+      "type": "string",
       "required": false,
-      "default": "celsius",
+      "default": "admin",
+      "label": {
+        "en": "Admin user name",
+        "fr": "Nom de l'administrateur",
+        "de": "Admin-Benutzername",
+        "es": "Usuario administrador"
+      },
+      "description": {
+        "en": "An administrator account of the NAS (the API needs one). While Gladys reads the NAS, the web interface may ask you to log in again.",
+        "fr": "Un compte administrateur du NAS (l'API l'exige). Pendant que Gladys lit le NAS, l'interface web peut vous redemander de vous connecter.",
+        "de": "Ein Administratorkonto des NAS (die API verlangt es). Während Gladys das NAS liest, kann die Weboberfläche eine neue Anmeldung verlangen.",
+        "es": "Una cuenta de administrador del NAS (la API la exige). Mientras Gladys lee el NAS, la interfaz web puede pedirle que vuelva a iniciar sesión."
+      }
+    },
+    {
+      "key": "password",
+      "type": "secret",
+      "required": true,
+      "label": {
+        "en": "Password",
+        "fr": "Mot de passe",
+        "de": "Passwort",
+        "es": "Contraseña"
+      },
+      "description": {
+        "en": "The local password of the admin account (not the one of mycloud.com). Never written in the logs.",
+        "fr": "Le mot de passe local du compte administrateur (pas celui de mycloud.com). Jamais écrit dans les logs.",
+        "de": "Das lokale Passwort des Administratorkontos (nicht das von mycloud.com). Wird nie protokolliert.",
+        "es": "La contraseña local de la cuenta de administrador (no la de mycloud.com). Nunca se escribe en los registros."
+      }
+    },
+    {
+      "key": "poll_interval",
+      "type": "select",
+      "required": false,
+      "default": "120",
+      "label": {
+        "en": "Refresh interval",
+        "fr": "Fréquence de relevé",
+        "de": "Aktualisierungsintervall",
+        "es": "Intervalo de actualización"
+      },
       "options": [
-        { "value": "celsius", "label": { "en": "Celsius", "fr": "Celsius" } },
-        { "value": "fahrenheit", "label": { "en": "Fahrenheit", "fr": "Fahrenheit" } }
+        {
+          "value": "60",
+          "label": {
+            "en": "Every minute",
+            "fr": "Toutes les minutes",
+            "de": "Jede Minute",
+            "es": "Cada minuto"
+          }
+        },
+        {
+          "value": "120",
+          "label": {
+            "en": "Every 2 minutes",
+            "fr": "Toutes les 2 minutes",
+            "de": "Alle 2 Minuten",
+            "es": "Cada 2 minutos"
+          }
+        },
+        {
+          "value": "300",
+          "label": {
+            "en": "Every 5 minutes",
+            "fr": "Toutes les 5 minutes",
+            "de": "Alle 5 Minuten",
+            "es": "Cada 5 minutos"
+          }
+        },
+        {
+          "value": "600",
+          "label": {
+            "en": "Every 10 minutes",
+            "fr": "Toutes les 10 minutes",
+            "de": "Alle 10 Minuten",
+            "es": "Cada 10 minutos"
+          }
+        }
       ]
     },
     {
-      "key": "poll_frequency",
-      "type": "number",
-      "label": { "en": "Refresh interval (s)", "fr": "Intervalle de rafraîchissement (s)" },
-      "description": {
-        "en": "How often sensors are polled, in seconds (one minute minimum).",
-        "fr": "Fréquence d'interrogation des capteurs, en secondes (une minute minimum)."
-      },
+      "key": "language",
+      "type": "select",
       "required": false,
-      "default": 300,
-      "min": 60,
-      "max": 3600
+      "default": "fr",
+      "label": {
+        "en": "Language of the names and states",
+        "fr": "Langue des noms et des états",
+        "de": "Sprache der Namen und Zustände",
+        "es": "Idioma de los nombres y estados"
+      },
+      "description": {
+        "en": "Gladys does not tell the integration your language: the feature names, the states and the scene variables use this one.",
+        "fr": "Gladys ne transmet pas votre langue à l'intégration : les noms des fonctionnalités, les états et les variables de scène utilisent celle-ci.",
+        "de": "Gladys teilt der Integration deine Sprache nicht mit: Funktionsnamen, Zustände und Szenenvariablen nutzen diese.",
+        "es": "Gladys no transmite su idioma a la integración: los nombres de las funciones, los estados y las variables de escena usan este."
+      },
+      "options": [
+        {
+          "value": "en",
+          "label": {
+            "en": "English",
+            "fr": "Anglais",
+            "de": "Englisch",
+            "es": "Inglés"
+          }
+        },
+        {
+          "value": "fr",
+          "label": {
+            "en": "French",
+            "fr": "Français",
+            "de": "Französisch",
+            "es": "Francés"
+          }
+        },
+        {
+          "value": "de",
+          "label": {
+            "en": "German",
+            "fr": "Allemand",
+            "de": "Deutsch",
+            "es": "Alemán"
+          }
+        },
+        {
+          "value": "es",
+          "label": {
+            "en": "Spanish",
+            "fr": "Espagnol",
+            "de": "Spanisch",
+            "es": "Español"
+          }
+        }
+      ]
     }
   ],
   "actions": [
     {
-      "key": "test_weather",
-      "label": { "en": "Test the weather provider", "fr": "Tester le fournisseur météo" },
-      "timeout_seconds": 30
-    },
-    {
-      "key": "identify",
-      "label": { "en": "Identify a device", "fr": "Identifier un appareil" },
-      "fields": [
-        {
-          "key": "device",
-          "type": "select",
-          "source": "devices",
-          "label": { "en": "Device", "fr": "Appareil" },
-          "required": true
-        }
-      ]
+      "key": "test_connection",
+      "timeout_seconds": 60,
+      "label": {
+        "en": "Test the connection",
+        "fr": "Tester la connexion",
+        "de": "Verbindung testen",
+        "es": "Probar la conexión"
+      },
+      "description": {
+        "en": "Reads the NAS now and tells what was found. Also tries again a password refused before.",
+        "fr": "Lit le NAS maintenant et indique ce qui a été trouvé. Réessaie aussi un mot de passe refusé.",
+        "de": "Liest das NAS jetzt und zeigt, was gefunden wurde. Versucht auch ein abgelehntes Passwort erneut.",
+        "es": "Lee el NAS ahora e indica lo que se encontró. También vuelve a probar una contraseña rechazada."
+      }
     }
   ],
   "scene_triggers": [
     {
-      "key": "motion_detected",
-      "label": { "en": "Motion detected", "fr": "Mouvement détecté" },
+      "key": "disk_problem",
+      "label": {
+        "en": "Disk problem",
+        "fr": "Problème de disque",
+        "de": "Festplattenproblem",
+        "es": "Problema de disco"
+      },
       "description": {
-        "en": "A demo motion sensor saw a person or an animal move.",
-        "fr": "Un détecteur de démonstration a vu bouger une personne ou un animal."
+        "en": "A disk runs too hot, is unhealthy, failed or is no longer detected. Again if it gets worse.",
+        "fr": "Un disque chauffe trop, est défectueux, en panne ou n'est plus détecté. De nouveau s'il empire.",
+        "de": "Eine Festplatte ist zu heiß, fehlerhaft, ausgefallen oder wird nicht mehr erkannt. Erneut, wenn es schlimmer wird.",
+        "es": "Un disco se calienta demasiado, está defectuoso, averiado o ya no se detecta. De nuevo si empeora."
       },
       "fields": [
         {
-          "key": "device",
+          "key": "bay",
           "type": "select",
-          "source": "devices",
-          "label": { "en": "Sensor", "fr": "Détecteur" }
-        },
-        {
-          "key": "target",
-          "type": "multi_select",
-          "label": { "en": "What moved", "fr": "Ce qui a bougé" },
+          "label": {
+            "en": "Bay",
+            "fr": "Baie",
+            "de": "Schacht",
+            "es": "Bahía"
+          },
+          "description": {
+            "en": "The bay of the disk. Empty: every bay.",
+            "fr": "La baie du disque. Vide : toutes les baies.",
+            "de": "Der Schacht der Festplatte. Leer: alle Schächte.",
+            "es": "La bahía del disco. Vacío: todas las bahías."
+          },
           "options": [
-            { "value": "person", "label": { "en": "Person", "fr": "Personne" } },
-            { "value": "animal", "label": { "en": "Animal", "fr": "Animal" } }
+            {
+              "value": "1",
+              "label": {
+                "en": "Bay 1",
+                "fr": "Baie 1",
+                "de": "Schacht 1",
+                "es": "Bahía 1"
+              }
+            },
+            {
+              "value": "2",
+              "label": {
+                "en": "Bay 2",
+                "fr": "Baie 2",
+                "de": "Schacht 2",
+                "es": "Bahía 2"
+              }
+            },
+            {
+              "value": "3",
+              "label": {
+                "en": "Bay 3",
+                "fr": "Baie 3",
+                "de": "Schacht 3",
+                "es": "Bahía 3"
+              }
+            },
+            {
+              "value": "4",
+              "label": {
+                "en": "Bay 4",
+                "fr": "Baie 4",
+                "de": "Schacht 4",
+                "es": "Bahía 4"
+              }
+            }
           ]
         }
       ],
       "variables": [
         {
-          "key": "target",
+          "key": "nas_name",
           "type": "string",
-          "label": { "en": "What moved", "fr": "Ce qui a bougé" }
+          "label": {
+            "en": "NAS",
+            "fr": "NAS",
+            "de": "NAS",
+            "es": "NAS"
+          }
+        },
+        {
+          "key": "disk_name",
+          "type": "string",
+          "label": {
+            "en": "Disk",
+            "fr": "Disque",
+            "de": "Festplatte",
+            "es": "Disco"
+          }
+        },
+        {
+          "key": "model",
+          "type": "string",
+          "label": {
+            "en": "Model",
+            "fr": "Modèle",
+            "de": "Modell",
+            "es": "Modelo"
+          }
+        },
+        {
+          "key": "state",
+          "type": "string",
+          "label": {
+            "en": "State",
+            "fr": "État",
+            "de": "Zustand",
+            "es": "Estado"
+          }
+        },
+        {
+          "key": "temperature",
+          "type": "number",
+          "label": {
+            "en": "Temperature (°C)",
+            "fr": "Température (°C)",
+            "de": "Temperatur (°C)",
+            "es": "Temperatura (°C)"
+          }
         }
       ]
-    }
-  ],
-  "scene_actions": [
+    },
     {
-      "key": "identify_device",
-      "label": { "en": "Identify a device", "fr": "Identifier un appareil" },
-      "description": {
-        "en": "Make a device signal itself (the demo light blinks).",
-        "fr": "Fait se signaler un appareil (la lampe de démonstration clignote)."
+      "key": "volume_problem",
+      "label": {
+        "en": "Volume problem",
+        "fr": "Problème de volume",
+        "de": "Volume-Problem",
+        "es": "Problema de volumen"
       },
-      "timeout_seconds": 15,
+      "description": {
+        "en": "A volume is no longer mounted, or is encrypted and locked. Again if it gets worse.",
+        "fr": "Un volume n'est plus monté, ou est chiffré et verrouillé. De nouveau s'il empire.",
+        "de": "Ein Volume ist nicht mehr eingebunden oder verschlüsselt und gesperrt. Erneut, wenn es schlimmer wird.",
+        "es": "Un volumen ya no está montado, o está cifrado y bloqueado. De nuevo si empeora."
+      },
+      "variables": [
+        {
+          "key": "nas_name",
+          "type": "string",
+          "label": {
+            "en": "NAS",
+            "fr": "NAS",
+            "de": "NAS",
+            "es": "NAS"
+          }
+        },
+        {
+          "key": "volume_name",
+          "type": "string",
+          "label": {
+            "en": "Volume",
+            "fr": "Volume",
+            "de": "Volume",
+            "es": "Volumen"
+          }
+        },
+        {
+          "key": "state",
+          "type": "string",
+          "label": {
+            "en": "State",
+            "fr": "État",
+            "de": "Zustand",
+            "es": "Estado"
+          }
+        }
+      ]
+    },
+    {
+      "key": "nas_alert",
+      "label": {
+        "en": "NAS alert",
+        "fr": "Alerte du NAS",
+        "de": "NAS-Warnung",
+        "es": "Alerta del NAS"
+      },
+      "description": {
+        "en": "A new alert in the notifications of My Cloud OS: fan, temperature, volume full, disk, firmware…",
+        "fr": "Une nouvelle alerte dans les notifications de My Cloud OS : ventilateur, température, volume plein, disque, mise à jour…",
+        "de": "Eine neue Warnung in den Benachrichtigungen von My Cloud OS: Lüfter, Temperatur, Volume voll, Festplatte, Firmware …",
+        "es": "Una nueva alerta en las notificaciones de My Cloud OS: ventilador, temperatura, volumen lleno, disco, firmware…"
+      },
       "fields": [
         {
-          "key": "device",
+          "key": "level",
           "type": "select",
-          "source": "devices",
-          "label": { "en": "Device", "fr": "Appareil" },
-          "required": true
+          "label": {
+            "en": "Level",
+            "fr": "Niveau",
+            "de": "Stufe",
+            "es": "Nivel"
+          },
+          "description": {
+            "en": "Empty: every alert.",
+            "fr": "Vide : toutes les alertes.",
+            "de": "Leer: alle Warnungen.",
+            "es": "Vacío: todas las alertas."
+          },
+          "options": [
+            {
+              "value": "critical",
+              "label": {
+                "en": "Critical",
+                "fr": "Critique",
+                "de": "Kritisch",
+                "es": "Crítica"
+              }
+            },
+            {
+              "value": "warning",
+              "label": {
+                "en": "Warning",
+                "fr": "Avertissement",
+                "de": "Warnung",
+                "es": "Advertencia"
+              }
+            },
+            {
+              "value": "info",
+              "label": {
+                "en": "Information",
+                "fr": "Information",
+                "de": "Information",
+                "es": "Información"
+              }
+            }
+          ]
         }
       ],
-      "outputs": [
+      "variables": [
         {
-          "key": "signalled",
-          "type": "boolean",
-          "label": { "en": "Device signalled", "fr": "Appareil signalé" }
+          "key": "nas_name",
+          "type": "string",
+          "label": {
+            "en": "NAS",
+            "fr": "NAS",
+            "de": "NAS",
+            "es": "NAS"
+          }
+        },
+        {
+          "key": "level_name",
+          "type": "string",
+          "label": {
+            "en": "Level",
+            "fr": "Niveau",
+            "de": "Stufe",
+            "es": "Nivel"
+          }
+        },
+        {
+          "key": "message",
+          "type": "string",
+          "label": {
+            "en": "Message",
+            "fr": "Message",
+            "de": "Meldung",
+            "es": "Mensaje"
+          }
+        },
+        {
+          "key": "description",
+          "type": "string",
+          "label": {
+            "en": "Details",
+            "fr": "Détails",
+            "de": "Details",
+            "es": "Detalles"
+          }
+        },
+        {
+          "key": "code",
+          "type": "string",
+          "label": {
+            "en": "Alert code",
+            "fr": "Code de l'alerte",
+            "de": "Warnungscode",
+            "es": "Código de alerta"
+          }
+        }
+      ]
+    },
+    {
+      "key": "nas_unreachable",
+      "label": {
+        "en": "NAS unreachable",
+        "fr": "NAS injoignable",
+        "de": "NAS nicht erreichbar",
+        "es": "NAS inaccesible"
+      },
+      "description": {
+        "en": "The NAS did not answer two reads in a row (about 20 seconds apart). Once, until it answers again.",
+        "fr": "Le NAS n'a pas répondu à deux relevés de suite (à 20 secondes environ). Une fois, jusqu'à ce qu'il réponde de nouveau.",
+        "de": "Das NAS hat auf zwei Abfragen nacheinander nicht geantwortet (etwa 20 Sekunden auseinander). Einmal, bis es wieder antwortet.",
+        "es": "El NAS no respondió a dos lecturas seguidas (con unos 20 segundos de diferencia). Una vez, hasta que vuelva a responder."
+      },
+      "variables": [
+        {
+          "key": "nas_name",
+          "type": "string",
+          "label": {
+            "en": "NAS",
+            "fr": "NAS",
+            "de": "NAS",
+            "es": "NAS"
+          }
+        },
+        {
+          "key": "error",
+          "type": "string",
+          "label": {
+            "en": "Reason",
+            "fr": "Raison",
+            "de": "Grund",
+            "es": "Motivo"
+          }
         }
       ]
     }
   ],
   "widgets": [
     {
-      "key": "demo_status",
-      "label": { "en": "Demo status", "fr": "État de la démo" },
-      "description": {
-        "en": "Live temperature and plug power, plug connection and observed location.",
-        "fr": "Température et puissance en direct, connexion de la prise, position observée."
+      "key": "nas",
+      "icon": "hard-drive",
+      "action_timeout_seconds": 45,
+      "label": {
+        "en": "WD My Cloud",
+        "fr": "WD My Cloud",
+        "de": "WD My Cloud",
+        "es": "WD My Cloud"
       },
-      "icon": "activity",
-      "action_timeout_seconds": 15
+      "description": {
+        "en": "Space used, CPU, memory and the hottest disk, then disks and volumes, problems first.",
+        "fr": "Espace utilisé, processeur, mémoire, disque le + chaud, puis disques et volumes, problèmes en tête.",
+        "de": "Belegung, Prozessor, Speicher, heißeste Platte, dann Festplatten und Volumes, Probleme zuerst.",
+        "es": "Espacio usado, procesador, memoria, disco más caliente, luego discos y volúmenes, problemas primero."
+      },
+      "settings": [
+        {
+          "key": "hide",
+          "type": "multi_select",
+          "label": {
+            "en": "Hide",
+            "fr": "Masquer",
+            "de": "Ausblenden",
+            "es": "Ocultar"
+          },
+          "description": {
+            "en": "Blocks to leave out of the widget. The space used always shows.",
+            "fr": "Blocs à retirer du widget. L'espace utilisé reste toujours affiché.",
+            "de": "Blöcke, die im Widget fehlen sollen. Die Belegung wird immer angezeigt.",
+            "es": "Bloques que se omiten en el widget. El espacio usado se muestra siempre."
+          },
+          "options": [
+            {
+              "value": "cpu",
+              "label": {
+                "en": "CPU",
+                "fr": "Processeur",
+                "de": "Prozessor",
+                "es": "Procesador"
+              }
+            },
+            {
+              "value": "memory",
+              "label": {
+                "en": "Memory",
+                "fr": "Mémoire",
+                "de": "Speicher",
+                "es": "Memoria"
+              }
+            },
+            {
+              "value": "temperature",
+              "label": {
+                "en": "Hottest disk",
+                "fr": "Disque le plus chaud",
+                "de": "Heißeste Platte",
+                "es": "Disco más caliente"
+              }
+            },
+            {
+              "value": "list",
+              "label": {
+                "en": "Disks and volumes",
+                "fr": "Disques et volumes",
+                "de": "Festplatten und Volumes",
+                "es": "Discos y volúmenes"
+              }
+            },
+            {
+              "value": "refresh",
+              "label": {
+                "en": "Refresh button",
+                "fr": "Bouton Actualiser",
+                "de": "Schaltfläche Aktualisieren",
+                "es": "Botón Actualizar"
+              }
+            }
+          ]
+        }
+      ]
     }
   ]
 }

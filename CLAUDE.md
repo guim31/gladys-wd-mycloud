@@ -31,16 +31,23 @@ pushing.
 ## Architecture
 
 ```
-index.js                          SDK wiring only: handlers registered before connect()
-src/devices/index.js              registry of the device blueprints + dispatch helpers
-src/devices/<type>.js             one device type per file (buildDevice, onPoll, onSetValue...)
-src/scenes.js                     scene action handlers (manifest `scene_actions`)
-src/widgets.js                    dashboard widget handlers (manifest `widgets`)
+index.js                          SDK wiring only (src/app.js does the registering)
+src/app.js                        registers every handler on the SDK, returns the hub
+src/hub.js                        timer, reads, states, scene events, status, test action
+src/devices.js                    the NAS device: features, names (4 languages), states
+src/alerts.js                     what the scene triggers compare with (pure bookkeeping)
+src/store.js                      that bookkeeping under /data (atomic JSON writes)
+src/widgets.js                    the `nas` dashboard widget
+src/texts.js                      messages and state words, 4 languages; ActionFailure
 src/config.js                     DEFAULT_CONFIG (mirrors the manifest defaults) + normalization
-src/weather.js                    example driver (Open-Meteo)
-gladys-assistant-integration.json manifest: name, config_schema, actions, image...
-docs/en.md, docs/fr.md            user documentation, re-hosted by Gladys (mandatory)
-test/                             node --test, against the SDK's fake Gladys (integration-sdk/testing)
+src/wd/http.js                    the one network function (node:http/https)
+src/wd/client.js                  My Cloud OS client: logins, session, reads
+src/wd/xml.js                     minimal XML reader (no dependency)
+src/wd/model.js                   XML answers -> snapshot; disk, volume and alert states
+gladys-assistant-integration.json manifest: name, config_schema, actions, triggers, widget
+docs/{en,fr,de,es}.md             user documentation, re-hosted by Gladys (same sections)
+test/                             node --test, fake Gladys of the SDK + fake NAS (helpers/fakeWd.js)
+test/fixtures/wd/                 XML answers, rebuilt (see its README)
 .github/scripts/release.mjs       release helpers (manifest bump, changelog), tested in test/
 ```
 
@@ -78,8 +85,9 @@ test/                             node --test, against the SDK's fake Gladys (in
   `type: "provider"`: 5.1.0). `test/manifest.test.js` ties the manifest to the
   code (defaults, action, scene and widget handlers): change both sides
   together.
-- **User-facing text** is bilingual (English and French): action messages,
-  manifest texts, and `docs/en.md` / `docs/fr.md`, kept in sync.
+- **User-facing text** exists in English, French, German and Spanish: action
+  messages, manifest texts, and `docs/{en,fr,de,es}.md`, kept in sync
+  (`test/i18n.test.js`).
 - **Style.** Prettier formats, ESLint catches mistakes. Comments explain why,
   in English. Tests never touch the network.
 
@@ -259,3 +267,26 @@ long, et sur un « Sie »/« Ihr… » de politesse en allemand. Le store exige 
 - Docs `en`, `fr`, `de`, `es` avec les mêmes sections.
 - Chauffe, ouverture, sécurité : ne rien rendre pilotable « comme un thermostat » ou par un assistant
   vocal quand une erreur serait dangereuse (leçon d'OctoPrint).
+
+## WD My Cloud (propre à ce dépôt)
+
+- **API** : celle de l'interface web de My Cloud OS, documentée par J-shw/wdnas_client (MIT) et
+  vue sur un EX2 Ultra en OS 5.31. Connexion OS 5 `POST /nas/v1/auth` (JSON, mot de passe en
+  base64) → cookie `PHPSESSID` ; OS 3 `login_mgr.cgi` `cmd=wd_login` → `PHPSESSID` +
+  `WD-CSRF-TOKEN` renvoyé en en-tête `X-CSRF-Token`, essayé seulement si `/nas/v1/auth` répond
+  404/405. Lectures : `/xml/sysinfo.xml` (obligatoire), puis `system_mgr.cgi`
+  (`cgi_get_device_info`, `get_firm_v_xml`, `cgi_get_alert`) et `status_mgr.cgi` (`resource`),
+  facultatifs. Développé **sans le matériel** : fixtures reconstruites, valeurs inventées.
+- **Session admin unique** (README de ha-mycloud) : chaque connexion ferme la précédente. Le
+  client garde son cookie ; une session refusée (page HTML de connexion, 401/403, 3xx) déclenche
+  une reconnexion, sauf si elle survient moins de 15 min après la dernière connexion : pause des
+  connexions automatiques (erreur `busy`), levée par une demande de l'utilisateur.
+- **Mot de passe refusé** : jamais réessayé par le minuteur (risque de blocage du compte).
+- **Identité** : numéro de série (`cgi_get_device_info`), sinon celui mémorisé dans `/data`,
+  sinon un hachage de l'adresse. Fonctionnalités des disques indexées par **baie** (`disk<id>_…`),
+  des volumes par l'`id` de `<vol>` : pas par le libellé.
+- **Pas de ventilateur, de température système ni de « mise à jour disponible »** en OS 5 dans
+  cette API : les alertes du NAS (`nas_alert`) les remplacent. Niveau d'alerte : mot de `level`,
+  sinon premier chiffre du code (0 critique, 1 avertissement, 2 information) — hypothèse à
+  confirmer sur un vrai NAS.
+- Un disque en veille donne `temp` 0 : traité comme absent (pas de 0 °C publié).

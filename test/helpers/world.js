@@ -1,0 +1,94 @@
+// -----------------------------------------------------------------------------
+// A complete test world: the SDK's fake Gladys, a fake NAS on a fake network,
+// a temporary /data and a manual clock, with the integration wired on top
+// through registerHandlers. No timer runs unless asked (`timers: true`, under
+// mocked timers): the tests read the NAS with `world.hub.poll()`.
+// -----------------------------------------------------------------------------
+
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createFakeGladys } from '@gladysassistant/integration-sdk/testing';
+import { registerHandlers } from '../../src/app.js';
+import { deviceIds } from '../../src/devices.js';
+import { Store } from '../../src/store.js';
+import { FakeWd, PASSWORD, USERNAME, createNetwork } from './fakeWd.js';
+
+// The integration logs every change; keep the test output readable.
+process.env.LOG_LEVEL ??= 'silent';
+
+export const ORIGIN = 'http://192.0.2.50';
+export const NAS_ID = 'WXTEST000001';
+
+export const CONFIG = {
+  address: '192.0.2.50',
+  username: USERNAME,
+  password: PASSWORD,
+  poll_interval: '120',
+  language: 'en',
+};
+
+/** A manual clock, shared by the hub and the tests. */
+export function createClock(start = Date.UTC(2026, 9, 13, 10, 0, 0)) {
+  const clock = {
+    time: start,
+    now: () => clock.time,
+    advance(ms) {
+      clock.time += ms;
+    },
+  };
+  return clock;
+}
+
+/**
+ * @param {object} [options]
+ * @param {FakeWd} [options.nas] the NAS at ORIGIN
+ * @param {Record<string, FakeWd>} [options.network] NAS by origin (overrides `nas`)
+ * @param {object} [options.config] raw integration config
+ * @param {Array} [options.devices] devices already created in Gladys
+ * @param {boolean} [options.connect]
+ * @param {boolean} [options.timers] the hub's own timers (mock them first)
+ */
+export async function createWorld({
+  clock = createClock(),
+  nas = new FakeWd(),
+  network,
+  config = CONFIG,
+  devices = [],
+  connect = true,
+  dataDir = mkdtempSync(join(tmpdir(), 'gladys-wd-mycloud-')),
+  timings = {},
+  timers = false,
+} = {}) {
+  const net = createNetwork(network ?? { [ORIGIN]: nas });
+  const gladys = createFakeGladys({ config, devices });
+  const app = registerHandlers(gladys, {
+    store: new Store(dataDir),
+    request: net.request,
+    timers,
+    timings,
+    now: clock.now,
+  });
+  if (connect) {
+    await gladys.connect();
+    await app.ready;
+  }
+  return { gladys, fake: gladys.fake, nas, network: net, app, hub: app.hub, clock, dataDir };
+}
+
+/** External id of the NAS device, and of one of its features. */
+export const deviceId = (gladys) => deviceIds(gladys, NAS_ID).device;
+
+export const featureId = (gladys, feature) => deviceIds(gladys, NAS_ID).feature(feature);
+
+/** Add the discovered NAS in Gladys, as the user would. */
+export async function createDevices(world, filter = () => true) {
+  for (const device of world.fake.discoveredDevices.filter(filter)) {
+    await world.fake.deviceCreated(device);
+  }
+}
+
+/** One read of the NAS, as the timer does. */
+export async function tick(world) {
+  await world.hub.afterChanges(await world.hub.poll());
+}
