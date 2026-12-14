@@ -67,6 +67,9 @@ export const HUB_TIMINGS = {
 // The errors that wait for the user instead of being retried on the timer.
 const BLOCKING = new Set([ERROR_KINDS.AUTH]);
 
+// The errors that leave the NAS offline at once (a transient HTTP error does not).
+const REFUSING = new Set([ERROR_KINDS.AUTH, ERROR_KINDS.NOT_WD, ERROR_KINDS.HTTPS]);
+
 // The stand-in NAS id built from the address (see nasId).
 const HASH_ID = /^h[0-9a-f]{12}$/;
 
@@ -408,7 +411,7 @@ export class NasHub {
     // session is reported by the connection status.
     if (err.kind !== ERROR_KINDS.UNREACHABLE) {
       this.failures = 0;
-      if (err.kind !== ERROR_KINDS.BUSY) {
+      if (REFUSING.has(err.kind)) {
         await this.publishStates(); // online 0, sent once (only changes go out)
       }
       return wasError !== err.kind;
@@ -488,8 +491,7 @@ export class NasHub {
     // Offline: the NAS is silent for good, or refuses us (not a busy session).
     const offline =
       this.error !== null &&
-      this.error.kind !== ERROR_KINDS.BUSY &&
-      (this.error.kind !== ERROR_KINDS.UNREACHABLE || this.down);
+      (REFUSING.has(this.error.kind) || (this.error.kind === ERROR_KINDS.UNREACHABLE && this.down));
     const context = { online: !offline, language: this.config.language };
     let states;
     if (this.snapshot && (this.error === null || force)) {
